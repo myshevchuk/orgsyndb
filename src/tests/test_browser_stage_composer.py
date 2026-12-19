@@ -1,132 +1,138 @@
-"""Putting stages together on an order page in the browser."""
+"""Choosing a stage or Nacharbeit on the order page."""
 
 import re
 
 import pytest
-from collection.models import ScopeEntry
-from playwright.sync_api import expect
+from playwright.sync_api import Locator, expect
+from tasks.models import Task
 
-from . import (demo_substance, load_demo_registry, make_demo_accounts,
-               make_demo_notebooks, make_order, order_url, past)
-from .browser_support import BrowserCase, save
-from .collection_support import seed_base_collection, withdraw_entry
+from . import (add_run, add_task, make_order, order_url, past, run_of)
+from .browser_support import BrowserCase
+from .journal_support import make_notebook
+from .order_support import stage_add_url
 
 
 @pytest.mark.browser
-class StageComposerBrowserTests(BrowserCase):
+class StageChoiceBrowserTests(BrowserCase):
 
-    def setUp(self) -> None:
-        super().setUp()
-        load_demo_registry()
-        make_demo_accounts()
-        make_demo_notebooks()
-        seed_base_collection()
+    def stage_choice(self, number: int) -> Locator:
+        return self.page.locator("a, button, [role=tab]").filter(
+            has_text=re.compile(rf"\bStufe {number} · ")).first
 
-    def test_folded_stage_header_is_operable_by_keyboard(self) -> None:
-        order = make_order(self.user, "Aspirin", started=past(1), stages=3)
-        first, second, _ = order.stages.order_by("position")
-        first.entry = ScopeEntry.objects.get(
-            procedure__key="OSDB-0008", position=1)
-        first.status = "in_progress"
-        first.save(update_fields=["entry", "status"])
-        self.page.goto(order_url(order))
+    def work(self, task: Task) -> Locator:
+        return self.page.locator(f"#task-{task.pk}").get_by_text(
+            task.title, exact=True)
 
-        stage = self.page.locator(f"#stage-{second.pk}")
-        toggle = stage.locator("summary")
-        expect(stage).to_have_js_property("open", False)
-        toggle.press("Enter")
-        expect(stage).to_have_js_property("open", True)
-        self.page.keyboard.press("Space")
-        expect(stage).to_have_js_property("open", False)
-
-        # The header's buttons come just before the fold toggle in the
-        # tab order, whether the stage is folded or not.
-        remove = stage.locator("xpath=ancestor::li[1]").get_by_role(
-            "button", name="Entfernen", exact=True)
-        self.page.keyboard.press("Shift+Tab")
-        expect(remove).to_be_focused(timeout=3000)
-        expect(remove).to_be_visible()
-        expect(stage).to_have_js_property("open", False)
-        toggle.press("Enter")
-        expect(stage).to_have_js_property("open", True)
-        self.page.keyboard.press("Shift+Tab")
-        expect(remove).to_be_focused(timeout=3000)
-        expect(stage).to_have_js_property("open", True)
-
-    def test_appending_stages_and_refreshing_after_an_order_edit(self) -> None:
-        withdraw_entry("OSDB-0009", position=2)
-        entry = ScopeEntry.objects.get(procedure__key="OSDB-0009", position=1)
-        product = demo_substance("1-(Biphenyl-4-yl)ethanol")
-        order = make_order(self.user, product)
+    def test_stage_list_defaults_to_current_stage_and_switches_panels(
+            self) -> None:
+        order = make_order(self.user, "Aspirin", started=past(1), stages=3,
+                           done=1)
+        tasks = []
+        for stage, name, task_title in zip(
+                order.stages.all(),
+                ("Vorbereitung", "Reaktion", "Aufarbeitung"),
+                ("Gefäße prüfen", "Ansatz abwiegen", "Rückstand prüfen"),
+                strict=True):
+            stage.name = name
+            stage.save()
+            tasks.append(add_task(order, stage=stage, title=task_title))
+        finished, current, waiting = tasks
+        report = add_task(order, "report", title="Bericht ergänzen")
         self.page.goto(order_url(order))
         self.mark_document()
 
-        outline = self.page.locator("#task-outline")
-        composer = outline.get_by_role("form", name="Stufe hinzufügen")
-        procedure_mode = composer.get_by_role("radio", name="Aus Vorschrift")
-        free_mode = composer.get_by_role("radio", name="Freie Stufe")
-        procedure = composer.locator('select[name="procedure"]')
-        entries = composer.locator('select[name="entry"]')
-        name = composer.get_by_label(re.compile(r"^Bezeichnung:?$"))
-        append = composer.get_by_role("button", name="Stufe anhängen")
-        # A stage's procedure link stands beside its fold toggle, so the
-        # whole stage item is its header here.
-        stage_headers = outline.locator(".order-stages > li")
+        expect(self.work(current)).to_be_visible()
+        expect(self.work(finished)).to_be_hidden()
+        expect(self.work(waiting)).to_be_hidden()
+        expect(self.work(report)).to_be_hidden()
 
-        expect(stage_headers).to_have_count(0)
-        composer.get_by_text("Aus Vorschrift", exact=True).click()
-        expect(procedure_mode).to_be_checked()
-        procedure.select_option("OSDB-0008")
-        expect(entries.locator("option")).to_have_text([
-            "–", re.compile(r"^Eintrag 1 · .*Zimtsäure$")])
-
-        procedure.select_option("OSDB-0009")
-        expect(entries.locator("option")).to_have_text([
-            "–", re.compile(r"^Eintrag 1 · 4-Acetylbiphenyl → "),
-            re.compile(r"^Eintrag 3 · "),
-        ])
-        entries.select_option(str(entry.pk))
-        append.click()
-        expect(stage_headers).to_have_count(1)
-        expect(stage_headers.first).to_contain_text("OSDB-0009")
-        expect(stage_headers.first).to_contain_text("Eintrag 1")
+        self.stage_choice(3).click()
+        expect(self.work(waiting)).to_be_visible()
+        expect(self.work(current)).to_be_hidden()
+        self.page.locator("a, button, [role=tab]").filter(
+            has_text=re.compile(r"^Nacharbeit\b")).first.click()
+        expect(self.work(report)).to_be_visible()
+        expect(self.work(waiting)).to_be_hidden()
         self.assert_same_document()
 
-        composer.get_by_text("Freie Stufe", exact=True).click()
-        expect(free_mode).to_be_checked()
-        name.fill("Umkristallisation")
-        append.click()
-        expect(stage_headers).to_have_count(2)
-        expect(stage_headers.nth(1)).to_contain_text(
-            "Stufe 2 · Umkristallisation")
-        expect(free_mode).to_be_checked()
-        expect(name).to_be_visible()
-        expect(name).to_have_value("")
-        expect(procedure).to_be_hidden()
-        expect(entries).to_be_hidden()
-        expect(append).to_be_enabled()
-        self.assert_same_document()
+    def test_appending_a_stage_in_its_dialog_chooses_it(self) -> None:
+        order = make_order(self.user, "Aspirin", started=past(1), stages=1)
+        stage = order.stages.get()
+        task = add_task(order, stage=stage, title="Reaktion protokollieren")
+        self.page.goto(order_url(order))
+        expect(self.work(task)).to_be_visible()
+        self.mark_document()
 
-        composer.get_by_text("Aus Vorschrift", exact=True).click()
-        composer.get_by_text("Freie Stufe", exact=True).click()
-        expect(free_mode).to_be_checked()
-        expect(name).to_be_visible()
-
-        dialog = self.open_form("Bearbeiten")
-        note = "Produkt nach der Aufarbeitung prüfen."
-        dialog.get_by_label(re.compile(r"^Notiz:?$")).fill(note)
-        save(dialog).click()
+        self.page.locator(f'a[href="{stage_add_url(order)}"]').click()
+        dialog = self.page.get_by_role("dialog", name="Stufe hinzufügen")
+        expect(dialog).to_be_visible()
+        dialog.get_by_text("Freie Stufe", exact=True).click()
+        dialog.get_by_label(re.compile(r"^Bezeichnung\b")).fill("Aufarbeitung")
+        dialog.locator('button[type="submit"]').click()
         expect(dialog).to_be_hidden()
-        expect(outline.get_by_text(note, exact=True)).to_be_visible()
+        expect(self.stage_choice(2)).to_be_visible()
+        expect(self.work(task)).to_be_hidden()
+        expect(self.page.get_by_role("tab", name="Ansatz 1")).to_be_visible()
         self.assert_same_document()
 
-        if free_mode.is_checked():
-            expect(procedure_mode).not_to_be_checked()
-            expect(name).to_be_visible()
-            expect(procedure).to_be_hidden()
-            expect(entries).to_be_hidden()
-        else:
-            expect(procedure_mode).to_be_checked()
-            expect(procedure).to_be_visible()
-            expect(entries).to_be_visible()
-            expect(name).to_be_hidden()
+    def test_without_current_stage_follow_up_wins_while_it_has_open_work(
+            self) -> None:
+        order = make_order(self.user, "Aspirin", started=past(1), stages=2,
+                           done=2)
+        first, last = order.stages.all()
+        first_task = add_task(order, stage=first,
+                              title="Erste Stufe protokolliert",
+                              status="done")
+        last_task = add_task(order, stage=last,
+                             title="Letzte Stufe protokolliert",
+                             status="done")
+        report = add_task(order, "report", title="Abschlussbericht ablegen")
+        self.page.goto(order_url(order))
+        expect(self.work(report)).to_be_visible()
+        expect(self.work(last_task)).to_be_hidden()
+
+        report.status, report.done_on = "done", past(2)
+        report.save()
+        self.page.reload()
+        expect(self.work(last_task)).to_be_visible()
+        expect(self.work(first_task)).to_be_hidden()
+        expect(self.work(report)).to_be_hidden()
+
+    def test_next_work_chooses_its_stage_and_run(self) -> None:
+        order = make_order(self.user, "Aspirin", started=past(1), stages=2)
+        current, waiting = order.stages.all()
+        for stage, name in ((current, "Reaktion"), (waiting, "Aufarbeitung")):
+            stage.name = name
+            stage.save()
+        make_notebook("KL-1", user=self.user)
+        first = run_of(current, journal_entry="KL-1/9", status="failed")
+        second = add_run(current)
+        first_task = add_task(order, parent=first,
+                              title="Erstes Spektrum prüfen")
+        second_task = add_task(order, parent=second,
+                               title="Zweites Spektrum prüfen")
+        waiting_task = add_task(order, stage=waiting, title="Rückstand prüfen")
+        url = order_url(order)
+
+        self.page.goto(url + f"#stage-{waiting.pk}")
+        expect(self.work(waiting_task)).to_be_visible()
+        self.mark_document()
+        self.page.locator(f'a[href="#task-{second.pk}"]').click()
+        expect(self.work(second_task)).to_be_visible()
+        expect(self.work(first_task)).to_be_hidden()
+        expect(self.work(waiting_task)).to_be_hidden()
+        self.assert_same_document()
+
+    def test_task_fragment_chooses_its_stage_and_run(self) -> None:
+        order = make_order(self.user, "Aspirin", started=past(1), stages=2)
+        current, waiting = order.stages.all()
+        current_task = add_task(order, stage=current,
+                                title="Reaktion notieren")
+        first = add_task(order, parent=run_of(waiting),
+                         title="Ersten Rückstand wägen")
+        second = add_task(order, parent=add_run(waiting),
+                          title="Zweiten Rückstand wägen")
+        self.page.goto(order_url(order) + f"#task-{second.pk}")
+        expect(self.work(second)).to_be_visible()
+        expect(self.work(first)).to_be_hidden()
+        expect(self.work(current_task)).to_be_hidden()

@@ -4,7 +4,7 @@
 (task-tracker: Order record, Order actions, Order forms, Orders in the
 admin)."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -350,7 +350,7 @@ class OrderActionGuardTests(OrderCase):
         self.assertEqual((newest(flask).kind, newest(flask).amount),
                          ("remainder", Decimal("40")))
 
-    def test_page_offers_no_fail_while_edit_dialog_links_to_confirm(
+    def test_order_page_links_to_failure_confirmation(
             self) -> None:
         order = self.running()
         for has_flask in (False, True):
@@ -365,11 +365,7 @@ class OrderActionGuardTests(OrderCase):
                 page_root = page(self.client.get(order_url(order)))
                 self.assertIsNone(
                     page_root.find("form", action=order_url(order, "fail")))
-                self.assertIsNone(
-                    page_root.find("a", href=order_url(order,
-                                                       "fail/confirm")))
-                edit_root = page(self.client.get(order_url(order, "edit")))
-                link = edit_root.find(
+                link = page_root.find(
                     "a", href=order_url(order, "fail/confirm"))
                 self.assertIsNotNone(link)
                 self.assertEqual(link.text(), "Fehlgeschlagen")
@@ -654,11 +650,28 @@ class AdminGuardTests(AdminBase):
         self.assertEqual(done.status_code, 302)
         order.refresh_from_db()
         self.assertEqual(order.state, "ended")
+        self.assertEqual(list(order.stages.values_list("status", "done_on")),
+                         [("done", date.fromisoformat(yesterday))] * 2)
         self.assertEqual(fresh(flask).amount, 0)
         latest = newest(flask)
         self.assertEqual((latest.kind, latest.amount, latest.date),
                          ("remainder", Decimal("50"),
                           timezone.localdate()))
+
+    def test_admin_end_cannot_precede_a_completed_stage(self) -> None:
+        order = make_order(self.kl, "CH-0012", started=past(1), stages=2,
+                           done=1, done_on=past(5))
+        flask = make_product_batch(order, "2", "g", flask=True).vessels.get()
+        transfer(self.kl, flask, amount=Decimal("1.95"),
+                 location=make_place("Shelf"))
+        refused = self.post(order, ended=past(4).isoformat())
+        self.assertEqual(refused.status_code, 200)
+        self.assertIn("ended", refused.context["adminform"].form.errors)
+        order.refresh_from_db()
+        self.assertEqual(order.state, "running")
+        self.assertEqual(order.stages.get(position=1).done_on, past(5))
+        self.assertEqual(order.stages.get(position=2).status, "open")
+        self.assertEqual(fresh(flask).amount, Decimal("50"))
 
     def test_the_admin_refuses_a_large_rest_on_ending(self) -> None:
         order = self.running("CH-0012")
@@ -727,7 +740,6 @@ class AdminGuardTests(AdminBase):
     def test_the_admin_still_edits_and_clears_dates_and_flags(self) -> None:
         """Requirement: Orders in the admin (the admin may set, correct
         or clear the dates and flags of an order)."""
-        from datetime import date
         planned = make_order(self.kl, "Aspirin")
         self.assertEqual(
             self.post(planned, started="2025-03-01").status_code, 302)

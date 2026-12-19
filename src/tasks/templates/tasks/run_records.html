@@ -1,10 +1,6 @@
 {% load i18n inventory l10n lab %}
 <div class="run-col__head">
   <span class="run-col__title">{% translate "Notebook & material" %}</span>
-  <span class="run-col__meta">
-    {% include "tasks/work_status.html" with waiting_label=row.waiting_label %}
-    {% if work.assignee %}{% person work.assignee %}{% endif %}
-  </span>
 </div>
 {% if work.title %}<p class="run-col__subtitle"><strong>{{ work.title }}</strong></p>{% endif %}
 {% if work.note %}<div class="lab-note run-col__note">{{ work.note|linebreaks }}</div>{% endif %}
@@ -20,22 +16,12 @@
   </div>
   {% if user.is_authenticated %}
     {% if work.journal_entry %}
-    <details class="run-journal-edit">
+    <details class="run-journal-edit" id="journal-edit-{{ work.pk }}"{% if row.journal_error %} open{% endif %}>
       <summary>{% translate "Change" %}</summary>
-      <form class="run-journal-form" method="post" action="{% url 'run_journal' order.number work.pk %}">
-        {% csrf_token %}
-        <label class="visually-hidden" for="journal-{{ work.pk }}">{% translate "Lab notebook" %}</label>
-        <input id="journal-{{ work.pk }}" name="journal_entry" value="{{ work.journal_entry }}" size="10" autocomplete="off" placeholder="AE-2/8">
-        <button type="submit" class="lab-button lab-button--sm">{% translate "Save" %}</button>
-      </form>
+      {% partial journal_form %}
     </details>
     {% else %}
-    <form class="run-journal-form" method="post" action="{% url 'run_journal' order.number work.pk %}">
-      {% csrf_token %}
-      <label class="visually-hidden" for="journal-{{ work.pk }}">{% translate "Lab notebook" %}</label>
-      <input id="journal-{{ work.pk }}" name="journal_entry" value="" size="10" autocomplete="off" placeholder="AE-2/8">
-      <button type="submit" class="lab-button lab-button--sm{% if row.next_step == 'journal' %} lab-button--primary{% endif %}">{% translate "Save" %}</button>
-    </form>
+    {% partial journal_form %}
     {% endif %}
   {% endif %}
 </div>
@@ -43,18 +29,7 @@
 <div class="run-field">
   <div class="run-field__top">
     <span class="run-field__k">{% translate "Withdrawals" %}{% if row.withdrawals %} <span class="muted">({{ row.withdrawals|length }})</span>{% endif %}</span>
-    {% if recording and row.offered %}
-    <button type="button" id="run-{{ work.pk }}-withdraw-button" class="lab-button lab-button--sm lab-menu-button" popovertarget="run-{{ work.pk }}-withdraw" aria-haspopup="menu" aria-expanded="false">{% translate "Book a withdrawal" %}</button>
-    <div id="run-{{ work.pk }}-withdraw" class="lab-popup pane-actions withdraw-menu" role="menu" aria-labelledby="run-{{ work.pk }}-withdraw-button" popover data-controller="popover-anchor">
-      {% for substance, vessels in row.offered %}
-      <div class="lab-popup__group" role="group" aria-label="{{ substance.shown_name }}">
-        <a class="lab-popup__heading" role="menuitem" href="/registry/substances/{{ substance.pk|unlocalize }}/">{{ substance.shown_name }}</a>
-        {% for vessel, label in vessels %}<a role="menuitem" href="/inventory/vessels/{{ vessel.pk }}/withdraw/?run={{ work.pk }}" data-dialog>{{ label }}</a>
-        {% endfor %}
-      </div>
-      {% endfor %}
-    </div>
-    {% endif %}
+    {% if recording %}<a class="lab-button lab-button--sm" href="{% url 'run_withdraw' %}?run={{ work.pk }}" data-dialog>{% translate "Book withdrawal" %}</a>{% endif %}
   </div>
   {% if row.withdrawals %}
   <ul class="run-field__list">
@@ -75,10 +50,29 @@
   {% if row.batches %}
   <ul class="run-field__list">
     {% for made in row.batches %}
-    <li><a href="/inventory/batches/{{ made.batch.pk }}/">{{ made.batch }}</a>{% if made.batch.journal_entry %} · {{ made.batch.journal_entry }}{% endif %}{% if made.flask %} · {% translate "Flask" %} {{ made.flask.0|decimal }} {{ made.flask.1 }}{% endif %}{% for amount, unit in made.stored %} · {% translate "stored" %} {{ amount|decimal }} {{ unit }}{% endfor %}</li>
+    <li><a href="/inventory/batches/{{ made.batch.pk }}/">{{ made.batch }}</a>{% if made.batch.journal_entry %} · {{ made.batch.journal_entry }}{% endif %}{% if made.flask %} · {% translate "Flask" %} {{ made.flask.amount|in_vessel_unit:made.flask }}{% if recording %}
+      {% with vessel=made.flask %}
+      <button type="button" class="lab-button lab-button--sm" id="run-flask-{{ vessel.pk }}-button" popovertarget="run-flask-{{ vessel.pk }}-actions" aria-haspopup="menu" aria-expanded="false" aria-label="{% translate 'Flask actions' %}">⋯</button>
+      <span id="run-flask-{{ vessel.pk }}-actions" class="lab-popup pane-actions order-action-menu" role="menu" aria-labelledby="run-flask-{{ vessel.pk }}-button" popover data-controller="popover-anchor">
+        <a role="menuitem" href="{% url 'vessel_transfer' vessel.pk %}" data-dialog>{% translate "Transfer" %}</a>
+        <a role="menuitem" class="pane-actions__danger" href="{% url 'vessel_dispose' vessel.pk %}" data-dialog>{% translate "Dispose" %}</a>
+      </span>
+      {% endwith %}
+      {% endif %}{% endif %}{% for amount, unit in made.stored %} · {% translate "stored" %} {{ amount|decimal }} {{ unit }}{% endfor %}</li>
     {% endfor %}
   </ul>
   {% else %}
   <p class="run-field__empty muted">{% translate "No batch recorded yet" %}</p>
   {% endif %}
 </div>
+
+{% partialdef journal_form %}
+{% url 'run_journal' order.number work.pk as journal_url %}
+<form class="run-journal-form" method="post" action="{{ journal_url }}" hx-post="{{ journal_url }}" hx-target="#task-outline" hx-swap="outerMorph" hx-sync="#task-outline:queue all">
+  {% csrf_token %}
+  <label class="visually-hidden" for="journal-{{ work.pk }}">{% translate "Lab notebook" %}</label>
+  <input id="journal-{{ work.pk }}" name="journal_entry" value="{{ row.journal_input }}" size="10" autocomplete="off" placeholder="AE-2/8"{% if row.journal_error %} aria-invalid="true" aria-describedby="journal-{{ work.pk }}-error"{% endif %}>
+  <button type="submit" class="lab-button lab-button--sm{% if row.next_step == 'journal' %} lab-button--primary{% endif %}">{% translate "Save" %}</button>
+  {% if row.journal_error %}<ul id="journal-{{ work.pk }}-error" class="errorlist" role="alert"><li>{{ row.journal_error }}</li></ul>{% endif %}
+</form>
+{% endpartialdef %}

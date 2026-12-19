@@ -1460,3 +1460,24 @@ msgid "%(count)s historical delivery note"
 msgid_plural "%(count)s historical delivery notes"
 msgstr[0] "%(count)s historischer Lieferschein"
 msgstr[1] "%(count)s historische Lieferscheine"
+
+msgid "Book withdrawal"
+msgstr "Entnahme buchen"
+
+msgid "Search vessels"
+msgstr "Gefäße suchen"
+
+msgid "No matching vessels."
+msgstr "Keine passenden Gefäße."
+
+msgid "Only a planned or running order can receive withdrawals."
+msgstr "Entnahmen sind nur für geplante Aufträge und Aufträge in Arbeit möglich."
+
+msgid "Place"
+msgstr "Ort"
+
+msgid "Select"
+msgstr "Auswählen"
+
+msgid "Choose a vessel offered for this run."
+msgstr "Wählen Sie ein Gefäß aus der Liste für diesen Ansatz."

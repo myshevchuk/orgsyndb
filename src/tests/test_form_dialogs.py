@@ -392,8 +392,7 @@ class FormDialogTests(FormCase):
         new_vessel = batch_url(self.batch_record, "vessels/new")
         vessel_create = f"{VESSELS}new/"
         record = f"{NEW_BATCH}?run={self.run.pk}"
-        withdraw = (f"{vessel_url(self.source, 'withdraw')}"
-                    f"?run={self.run.pk}")
+        withdraw = f"/inventory/vessels/withdraw/?run={self.run.pk}"
         note_edit = note_url(self.note, "edit")
         note_reverse = note_url(self.note, "reverse")
         notebook_edit = notebook_url(self.notebook.code, "edit")
@@ -450,7 +449,8 @@ class FormDialogTests(FormCase):
             "item_consumption", "movement_reverse", "article_number",
             "batch_new", "batch_edit", "vessel_new", "vessel_edit",
             "vessel_create",
-            "vessel_withdraw", "vessel_transfer", "vessel_correct",
+            "vessel_withdraw", "run_withdraw", "vessel_transfer",
+            "vessel_correct",
             "note_new", "open_new", "note_historical", "note_edit",
             "note_reverse", "procedure_new", "sequence_new",
         }

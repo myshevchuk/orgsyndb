@@ -284,7 +284,7 @@ stock. It gets one stage per sequence step from your starting point,
 in the same order.
 For an order without a sequence, the app stores the start step as 1.
 To add stages to an order created with **Ohne Syntheseweg**, use
-**Stufe hinzufügen** (**Add stage**) on the order page after saving.
+**+ Stufe** (**+ Stage**) on the order page after saving.
 
 Open **Standard-Aufgaben** (**Default tasks**) and keep the boxes
 ticked for the work you want to add. When the order has stages,
@@ -350,10 +350,11 @@ the new last stage.
 Saving the same start step keeps the recorded sequence, stages and
 entries even if the sequence is later shortened, retargeted or withdrawn.
 
-To put stages together by hand, sign in and look for **Stufe hinzufügen**
-(**Add stage**) below the stages on the order page. Orders with a
-sequence and orders that are ended, failed or cancelled have no controls
-for adding, moving or removing stages.
+To put stages together by hand, sign in and choose **+ Stufe**
+(**+ Stage**) at the top of the **Stufen** (**Stages**) list. The
+**Stufe hinzufügen** (**Add stage**) dialog is available for planned or
+running orders without a sequence. You can also move or remove untouched
+stages on these orders.
 
 - With **Aus Vorschrift** (**From procedure**), choose a procedure, then
   one of its scope entries. The entry list shows the substrates and
@@ -363,7 +364,12 @@ for adding, moving or removing stages.
   **Stufe &lt;n&gt; · &lt;name&gt;** (**Stage &lt;n&gt; · &lt;name&gt;**).
 
 Choose **Stufe anhängen** (**Append stage**) to add the stage at the end
-with one empty run.
+with one empty run. The order page selects the new stage.
+
+To rename a free stage, select it and choose the pencil beside its
+heading. Enter up to 60 characters and choose **Speichern** (**Save**).
+Clear the field and save to remove the name. You can rename a free stage
+at any point on a planned, running or ended order.
 
 A stage is untouched if it has always been **Offen** (**Open**), all its
 tasks are empty runs, and neither the stage nor any of its tasks has a
@@ -372,11 +378,13 @@ journal entry, batch, withdrawal, task or checklist item. A stage that
 fails any of these checks counts as a stage with work. This includes a
 reopened stage, which stays in place.
 
-Use **Nach oben** (**Move up**) and **Nach unten** (**Move down**) to swap
-neighbouring untouched stages after the last stage with work. That stage
-and all stages before it stay in place. Use **Entfernen** (**Remove**) on
-an untouched stage in the same part of the list to delete it with its
-empty runs. A running order must keep at least one stage.
+Select the stage you want to move or remove and open the **⋯** menu in
+its heading. Use **Nach oben** (**Move up**) or **Nach unten** (**Move
+down**) to swap neighbouring untouched stages after the last stage with
+work. That stage and all stages before it stay in place. Use
+**Stufe entfernen** (**Remove stage**) on an untouched stage in the same
+part of the list to delete it with its empty runs. A running order must
+keep at least one stage.
 
 Use **Geplanter Beginn** (**Planned start**) in the new-order form to
 record when you expect work to begin. This optional date is for reference
@@ -385,18 +393,29 @@ the order is **Geplant** (**Planned**). Once the order leaves that state,
 the edit form shows **Beginn** (**Started**). You can correct a recorded
 start date by entering another date. Once recorded, the date is required.
 
-Use **Beginnen** (**Start**) on the order page to start a planned order
-today. The order needs at least one stage for **Beginnen** to appear.
+Use **Beginnen** (**Start**) at the top of the order page to start a
+planned order today. The order needs at least one stage for **Beginnen**
+to appear. The page updates in place.
 Stages and tasks start **Offen** (**Open**). Their other states are
 **In Arbeit** (**In progress**), **Wartet** (**Waiting**), **Erledigt**
 (**Done**), **Fehlgeschlagen** (**Failed**) and **Übersprungen**
 (**Skipped**). A stage or task is finished when it is done, failed
 or skipped.
 
+On the order page at `/orders/<number>/`, select a stage in **Stufen**
+(**Stages**) on the left to see its work area on the right. On narrow
+screens the list sits above the work area. Each stage in the list shows
+its state and counts for runs, tasks and checks. A completed stage shows
+a check mark and its completion date. Under **Auftrag** (**Order**),
+select **Nacharbeit** (**Follow-up**) to see order-level tasks.
+
 Stages finish in order. On a planned or running order, **Nächster Schritt**
-(**Next work**) links to the current stage, the first unfinished one.
-The page opens this stage by default. Select another stage's heading to
-see its details. While the order is planned or running, later stages and
+(**Next work**) takes you to the current stage, the first unfinished one,
+and selects its first unfinished run when it has one. The page opens the
+current stage by default. When there is no current stage, it opens
+**Nacharbeit** if there is open work there. Otherwise it opens the last
+stage, if there is one.
+While the order is planned or running, later stages and
 unfinished order-level **Bericht** and **QC-Liste** tasks show
 **Wartet auf Stufe &lt;n&gt;** (**Waiting for stage &lt;n&gt;**), where `n`
 is the current stage number.
@@ -405,8 +424,8 @@ running and ended orders, **Nächster Schritt** links to the first open
 task when there is no unfinished stage. On ended orders, it skips runs.
 
 On a running order, look for **Stufe &lt;n&gt; abschließen** (**Close stage
-&lt;n&gt;**) below the current stage's workbench. A check mark beside a
-condition means it is met.
+&lt;n&gt;**) at the foot of the current stage, below **Stufenaufgaben**
+(**Stage tasks**). A check mark beside a condition means it is met.
 
 - **Laborjournal** (**Lab notebook**) needs a notebook entry on a run
   whose state is neither failed nor skipped.
@@ -428,20 +447,35 @@ To undo the most recent stage finish, choose **Wieder öffnen** (**Reopen**)
 in the last finished stage's **⋯** menu while the order is running. This
 sets the stage to **Offen** and clears its completion date.
 
-The order page summary shows separate `[n/m]` counts for finished stages,
-finished tasks and ticked checklist items. `m` is the total in each
-group. Stages and tasks also show counts for the tasks and checks
-they contain. The order list's progress counts stages marked
-**Erledigt** over all stages. In **Auftragsdaten** (**Order data**), that
-ratio appears as a whole percentage rounded down. An order without stages
-has no stage progress value.
+On the order page, **Fortschritt** (**Progress**) shows separate
+`[n/m]` counts for finished stages, finished tasks and ticked checklist
+items. `m` is the total in each group. It also shows **Beginn**
+(**Started**) and **Ende** (**Ended**). Stages and tasks show counts for
+the tasks and checks they contain. The order list's progress counts
+stages marked **Erledigt** over all stages. An order without stages has
+no stage progress value.
 
-Record at least one product batch before ending the order.
-**Abschließen** (**End**) appears on a running order once it has a product
-batch. It sets the end date to today. When you end an order with this
-button or through the admin, or save an already ended order, the app
-marks stages in **Offen**, **In Arbeit** or **Wartet** as **Erledigt** on
-the day you save.
+Look below **Nächster Schritt** for **Bearbeitung** (**Assignee**).
+**Planung** (**Planning**) shows **Priorität** (**Priority**) and
+**Geplanter Beginn** (**Planned start**) alongside any forecast.
+Select a batch in **Produktchargen** (**Product batches**) to open its record.
+
+Record at least one product batch before ending the order. On a running
+order with a product batch, choose **Abschließen** (**End**) at the top of
+the page to open **Auftrag &lt;n&gt; abschließen** (**End order &lt;n&gt;**).
+**Ende** defaults to today. Choose a date between **Beginn** and today,
+inclusive. If any stages are already done, the date must also be on or
+after the latest stage completion date.
+Choose **Abschließen** in the dialog to save and update the order page
+in place.
+
+When you end an order from the page or the admin, or save an already
+ended order, the app marks any stages in **Offen**, **In Arbeit** or
+**Wartet** as **Erledigt** on the order's end date.
+
+To correct the end date of an **Abgeschlossen** (**Ended**) order, open
+**Bearbeiten** (**Edit**) and change **Ende** within the same bounds.
+Existing stage completion dates stay fixed.
 
 A flask holds the run's yield when you record a batch without a storage
 location. Before ending the order, the app checks each flask of its
@@ -451,18 +485,18 @@ Later corrections and changes to the batch yield leave that reference
 amount fixed. The lab-wide setting `flask_remainder_percent` has a
 registered default of 5 % and no settings page yet.
 
-If any flask holds more than the limit, the app refuses to end the order
-and lists each flask over the limit with its amount. To keep material,
-fill containers or transfer it to a stored vessel before you close the
-order. To discard material, use **Entsorgen** (**Dispose**) on the flask.
-When the order ends, the app clears each nonzero amount at or below the
-limit and records it in the flask's ledger as **Restausbuchung**
-(**Remainder written off**).
+If any flask holds more than the limit, the dialog lists those flasks
+with their amounts and the order stays running. To keep material, fill
+containers or use **Umfüllen** (**Transfer**) to move it to a stored
+vessel. To discard material, use **Entsorgen** (**Dispose**). Both
+actions are in the flask's **⋯** menu under **Erzeugte Chargen** (**Made
+batches**) on its run. When the order ends, the app clears each nonzero
+amount at or below the limit and records it in the flask's ledger as
+**Restausbuchung** (**Remainder written off**).
 
-To cancel an order or mark it failed, open **Bearbeiten** (**Edit**) and
-look below the fields under **Auftrag beenden** (**Close order**). Each
-link opens a confirmation dialog, even if all flasks are empty or the
-order has none.
+To cancel an order or mark it failed, open the order's **⋯** menu beside
+**Bearbeiten** (**Edit**). Each action opens a confirmation dialog, even
+if all flasks are empty or the order has none.
 
 - **Verwerfen** (**Cancel**) applies to planned or running orders. The
   dialog asks **Auftrag &lt;n&gt; verwerfen?** (**Cancel order &lt;n&gt;?**).
@@ -489,8 +523,8 @@ end date.
 
 To enter a successful synthesis after the fact, start the order, correct
 **Beginn** (**Started**) in the edit form and record its product batch
-from a run. Use **Abschließen** (**End**) to end it today, or enter the
-actual end date in the admin.
+from a run. In the **Abschließen** (**End**) dialog, set **Ende** to the
+actual end date before confirming.
 
 If the order has a sequence, choose the sequence ID on the order page to
 open it. The ID is followed by **ab Stufe &lt;k&gt;** (**from step
@@ -507,9 +541,20 @@ such as **Ansatz 1** (**Run 1**), to see that run's workbench. The page
 selects the first unfinished run by default, or the last run if all are
 done, failed or skipped. A tab shows the run's saved notebook entry.
 To retry a run that fails or yields too little, or to split the work for
-the stage, sign in and choose **+ Aufgabe** (**+ Task**) at the end of
-the stage's tabs. The **Neue Aufgabe** (**New task**) dialog opens with
-**Ansatz** selected; save it.
+the stage, sign in and choose **+ Ansatz** (**+ Run**) at the end of the
+stage's run tabs. Enter the run's details in **Neuer Ansatz** (**New
+run**) and choose **Speichern** (**Save**).
+
+The toolbar below the run tabs shows the selected run's state, its
+assignee when assigned, and its actions. On a planned or running order,
+use **Ansatz abschließen** (**Close run**) there to mark a run with a
+notebook entry done. You can close a run before recording a batch.
+**Abschließen nach Laborjournal-Eintrag** (**Close after a lab notebook
+entry**) prompts you to save a notebook entry first. In the run's **⋯**
+menu, choose **Fehlgeschlagen** (**Failed**) to mark the run failed.
+The same menu offers **Beginnen**, **Warten**, **Überspringen** and
+**Wieder öffnen** where they apply, along with **Bearbeiten** (**Edit**)
+and **Löschen** (**Delete**).
 
 On a planned or running order, the workbench shows four steps above each
 run's details. The app marks each step with a check when its condition
@@ -518,8 +563,9 @@ is met.
 1. **Laborjournal** (**Lab notebook**) when the run names a notebook entry.
 2. **Entnahmen** (**Withdrawals**) when the run has at least one booked
    withdrawal that has not been reversed.
-3. **Aufgaben** (**Tasks**) when all of the run's tasks are finished or
-   it has no tasks.
+3. **Aufgaben** (**Tasks**) when the run has tasks and all are finished.
+   **Keine Aufgaben** (**No tasks**) appears without a check when the
+   run has no tasks.
 4. **Charge erfassen** (**Record batch**) when the run has made a batch.
 
 For an unfinished run, **Als Nächstes** (**Up next**) highlights
@@ -539,33 +585,44 @@ checklist and tasks appear below the runs.
 Each run can name one lab notebook entry, and each entry can belong to
 only one run. A run needs its entry before you start it, mark it done or
 mark it failed. Whatever the order's state, sign in and enter
-`<code>/<number>` of a registered notebook in **Laborjournal**, for
-example `AE-2/8`. Choose **Speichern** (**Save**). The saved entry links
-to the notebook page. To edit the entry, choose **Ändern** (**Change**).
-To clear the entry on an open, waiting or skipped run, empty the field
-and save. The app shows **Laborjournal für &lt;run&gt; gespeichert.**
+`<code>/<number>` of a registered notebook in **Laborjournal** under
+**Journal & Material**, for example `AE-2/8`. Choose **Speichern**
+(**Save**). The saved entry links to the notebook page. To edit the
+entry, choose **Ändern** (**Change**). To clear the entry on an open,
+waiting or skipped run, empty the field and save. The app updates the
+selected run in place, shows **Laborjournal für &lt;run&gt; gespeichert.**
 (**Lab notebook of &lt;run&gt; saved.**) and records the change in the
-order's history. An invalid value shows an error and changes nothing.
+order's history. The app rejects invalid values, keeps what you entered
+in the field and shows the error beside it. For an unknown notebook, the
+error is **Laborjournal &lt;code&gt; existiert nicht.** (**Lab notebook
+&lt;code&gt; does not exist.**).
+
+To take material into the selected run, choose **Entnahme buchen**
+(**Book withdrawal**) under **Entnahmen** (**Withdrawals**) in
+**Journal & Material** while the order is planned or running.
+The dialog at `/inventory/vessels/withdraw/?run=<id>` names the order
+and run. It lists open vessels holding the stage's substrates, the
+substances it takes. For a free stage it lists all open vessels. An
+open vessel holds an amount above zero.
+
+Use **Gefäße suchen** (**Search vessels**) to filter by substance,
+vessel, kind or location. The table shows each vessel's batch and
+number, kind, location and amount. Select a vessel, enter
+**Entnommene Menge** (**Amount taken**) in its unit and check
+**Datum** (**Date**), which defaults to today.
+Review the amounts before and after the withdrawal in the preview,
+then choose **Entnahme buchen**. A booked withdrawal links to its
+source vessel from the run.
 
 **Erzeugte Chargen** (**Made batches**) links to the run's batches and
 shows their journal entries and amounts in flasks and stored vessels.
-Withdrawals into the run link to their source vessels. While the order
-is planned or running, sign in and choose **Charge erfassen** in
-**Journal & Material**. Its form URL is `/inventory/batches/new/?run=<id>`.
-When open vessels are available, **Entnahme buchen** (**Book a withdrawal**)
-lists those of the stage's substrates, the substances it takes. An open
-vessel holds an amount above zero. For a plain stage, the action lists
-every open vessel. The vessels are grouped under their substance's name.
-Each shows its batch and number, its kind, **Kolben** (**Flask**) for a
-flask, its location and its amount, as on the filling form. Choose one
-to open the withdrawal dialog with the run filled in.
-
-On a planned or running order, use **Ansatz abschließen** (**Close run**)
-below the run's columns to mark a run with a notebook entry done. You
-can close a run before recording a batch. Use **Fehlgeschlagen** to mark
-the run failed. The run's **⋯** menu offers **Beginnen**, **Warten**,
-**Überspringen** and **Wieder öffnen** where they apply, along with
-**Bearbeiten** (**Edit**) and **Löschen** (**Delete**).
+While the order is planned or running, sign in and choose
+**Charge erfassen** (**Record batch**) under **Erzeugte Chargen**.
+The form at `/inventory/batches/new/?run=<id>` records the batch against
+the selected run. Enter the batch number and yield. Choose **Ort**
+(**Location**) to record the yield in a stored vessel, or leave it empty
+to record the yield in a **Kolben** (**Flask**). See
+[Record a batch](#record-a-batch) for the batch fields.
 
 The app marks a withdrawn sequence, procedure or scope entry
 **zurückgezogen** (**withdrawn**). For a withdrawn scope entry, the stage
@@ -574,19 +631,21 @@ number. In the demo data, a signature uses hyphenated substance names,
 with starting materials before ` >> ` and products after it. Each side
 is sorted and joined by ` + `.
 The order page's history combines order, stage and task changes, including
-start-step changes, newest first. Stage changes are headed
-**Stufe &lt;n&gt;** (**Stage &lt;n&gt;**),
-removals **Stufe &lt;n&gt; entfernt** (**Stage &lt;n&gt; removed**).
+start-step changes, newest first. Look for **Angelegt** (**Created**) in
+the **Änderungen** (**Changes**) bar to see who created the order and when.
+Stage changes are headed **Stufe &lt;n&gt;** (**Stage &lt;n&gt;**), and
+removals are headed **Stufe &lt;n&gt; entfernt** (**Stage &lt;n&gt; removed**).
 Staff can also inspect an order's stages in `/admin/`.
 The sequence, start step and stages are read-only there. Use the order
 form to plan stages. In the admin, staff can set, correct or clear the
 order's dates, including the end date, and its cancellation and failure
 flags, subject to the closure checks. The admin requires a product
 batch to end a successful order and allows the failure flag only on an
-order without one. An order cannot be both cancelled and failed, and
-its end date cannot precede its start date. The same batch and **Abfüllen** restrictions on
-changing the substance apply in the admin. For an order with a sequence,
-staff can only change the substance to the sequence's target.
+order without one. An order cannot be both cancelled and failed. The
+same date bounds apply to **Ende** in the admin. The same batch and
+**Abfüllen** restrictions on changing the substance apply in the admin.
+For an order with a sequence, staff can only change the substance to the
+sequence's target.
 
 You decide how urgent an order is, and you can use information from
 outside the application. The forecast suggests a priority. In
@@ -631,13 +690,15 @@ a new synthesis.
 
 #### Track tasks and checklists
 
-On the order page, choose **Aufgabe** (**Task**) in **Nacharbeit** to add
-work directly under the order. To add work directly under a stage,
-choose **+ Aufgabe** at the end of its tabs and select the task kind in
-the **Neue Aufgabe** dialog. To break down an order-level task, choose **Aufgabe** from its
-**⋯** menu. To add **Analytik** (**Analytics**) or **Sonstiges** (**Other**)
-under a run, choose **+ Aufgabe** (**+ Task**) in **Aufgaben & Checklisten**.
-Tasks under another task are the last level.
+On the order page, select **Nacharbeit** under **Auftrag** and choose
+**Aufgabe** (**Task**) to add work directly under the order. To add work
+directly under a stage, choose **Aufgabe zur Stufe** (**Task for the
+stage**) under **Stufenaufgaben** (**Stage tasks**). Select the task kind
+in **Neue Aufgabe** (**New task**). To break down an order-level task,
+choose **Aufgabe** from its **⋯** menu. To add **Analytik** (**Analytics**)
+or **Sonstiges** (**Other**) under a run, select the run and choose
+**Aufgabe zum Ansatz** (**Task for the run**) in **Aufgaben &
+Checklisten**. Tasks under another task are the last level.
 
 The dialog shows where the task will go and offers the kinds allowed
 there. Use **QC-Liste** directly under the order and **Abfüllen** under a
@@ -654,6 +715,9 @@ the order's substance and enter the planned number of containers to see
 filling progress. The count includes containers filled into that item
 from batches made by the stage's runs, on or after the day you created
 the task. Reversing a filling removes its containers from the count.
+Once an unfinished task names an item, choose its **Abfüllen** (**Fill**)
+button to open that item's filling form. See
+[Fill containers](#fill-containers) for the presets and booking steps.
 
 Use the task's **Erledigt** button or choose another state action
 from its **⋯** menu. Choose **Bearbeiten** (**Edit**) in the menu to
@@ -731,9 +795,9 @@ second ended `SEQ-0001` order. Every other order with a sequence starts
 at step 1.
 The demo's planning list initially shows no stock proposal because
 the articles with sequences already have a planned or running order.
-Open **Bearbeiten** (**Edit**) on the planned `SEQ-0001` order, choose
-**Verwerfen** (**Cancel**) under **Auftrag beenden** (**Close order**) and
-confirm with **Verwerfen**. The planning list then shows `CH-0010` with
+On the planned `SEQ-0001` order, open the **⋯** menu beside
+**Bearbeiten** (**Edit**), choose **Verwerfen** (**Cancel**) and confirm
+with **Verwerfen**. The planning list then shows `CH-0010` with
 **Synthese planen über SEQ-0001 ab Stufe 2,
 Salicylsäure vorrätig** (**Plan synthesis via SEQ-0001 from step 2,
 Salicylic acid in stock**).
@@ -1530,8 +1594,7 @@ page. When available, the main action appears in the header and other
 actions appear under **Aktionen** (**Actions**).
 
 **Aktionen** and the other buttons that open a menu, such as a stage's
-**⋯**, **Entnahme buchen** (**Book a withdrawal**) and
-**Bestandsstatus** (**Stock status**), work with the keyboard. Press
+**⋯** and **Bestandsstatus** (**Stock status**), work with the keyboard. Press
 Enter, Space or ↓ on the button to open the menu with the first entry
 focused. Use ↑ and ↓ to move through the entries, Pos1 (Home) and Ende
 (End) to jump to the first and last, and Enter to choose one. Escape
@@ -2449,10 +2512,13 @@ and change **Angebrochen am** (**Opened on**). Use today or an earlier
 date, or clear the date to mark the vessel sealed. Vessels of made
 batches have no opening date.
 
-To take material into a synthesis, choose **Entnahme** (**Withdraw**)
-on an open vessel at `/inventory/vessels/<id>/withdraw/`. In **Ansatz**
-(**Run**), select a run of a planned or running order, then enter the
-amount and the date.
+To take material into a synthesis, start with either the source vessel
+or the receiving run. From an open vessel, choose **Entnahme**
+(**Withdraw**) at `/inventory/vessels/<id>/withdraw/` and select a run in
+**Ansatz** (**Run**). From the [order page](#first-account-and-orders),
+choose **Entnahme buchen** (**Book withdrawal**) in the run's
+**Journal & Material** and select a source in the searchable vessel table.
+Both paths require a planned or running order. Enter the amount and date.
 The vessel's unit appears beside the amount. The amount must be above
 zero and within the available stock. The **Stornieren** (**Reverse**)
 button beside a withdrawal returns the amount to the vessel as soon as
@@ -2515,9 +2581,19 @@ source, amount, location and filling options. **Letzte Buchungen**
 **Gefäßseite öffnen** (**Open vessel page**) to read its full ledger.
 
 On an item page, choose **Abfüllen** (**Fill**) and select an open
-vessel of the same substance. The form shows the vessels' kind,
-storage path when recorded and amount. Enter the container count and,
-optionally, the amount taken in the vessel's unit. **Menge vorschlagen**
+vessel of the same substance.
+
+From an order, choose **Abfüllen** (**Fill**) on an unfinished
+**Abfüllen** task that names an item. The item's form starts with the
+number of containers still to fill if the task has a target count above
+the filled count. If the stage's runs made batches of the item's
+substance that still have material in a flask, the form selects the
+flask from the newest of those batches. You can change the count or
+select another vessel before booking.
+
+The form shows each vessel's kind, storage path when recorded and
+amount. Enter the container count. You can also enter the amount taken
+in the vessel's unit. **Menge vorschlagen**
 (**Propose amount**) calculates that amount without booking it. Leaving
 the amount empty when booking uses the proposal. Conversion between
 mass and amount of substance uses the molar mass in the registry.

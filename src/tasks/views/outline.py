@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 from typing import Any
 from urllib.parse import quote, urlencode
@@ -9,23 +10,21 @@ from urllib.parse import quote, urlencode
 from django.db.models import Prefetch, prefetch_related_objects
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
+from django.utils.translation import ngettext
 
-from collection.models import EntrySubstance
 from inventory.figures import stock_of
-from inventory.forms import vessel_label
-from inventory.models import Batch, Movement, Vessel, VesselMovement, shown
+from inventory.models import Batch, Movement, Vessel, VesselMovement
 from planning.plan import OrderPriority, Plan
-from registry.models import Substance
-from tasks.composer import StageComposerForm
+from tasks.composer import StageNameForm
 from tasks.history import history_entries
 from tasks.models import (OPEN_STATES, ORDER_LEVEL_ONCE, ChecklistItem, Order,
                           Priority, Stage, State, Task, TaskKind, WorkStatus)
 from tasks.stages import can_compose, composition_actions, current_stage
 from tasks.task_kinds import (editable, stage_actions, task_actions,
                               waiting_for, work_action_label)
-from tasks.views.actions import ACTIONS
 
 
 
@@ -65,12 +64,11 @@ def order_plan_info(order: Order) -> tuple[OrderPriority, list[Any]]:
 @dataclass(frozen=True)
 class MadeBatch:
     """A batch a run made as the order page lists it: the BATCH, the
-    amount its FLASK holds, a pair of the amount and its unit, or None
-    when it has no flask or the flask holds nothing, and the amounts
-    STORED in its stored vessels, such pairs by unit."""
+    nonempty FLASK, if present, and the amounts STORED in its stored
+    vessels, as amount and unit pairs."""
 
     batch: Batch
-    flask: tuple[Decimal, str] | None = None
+    flask: Vessel | None = None
     stored: list[tuple[Decimal, str]] = field(default_factory=list)
 
 
@@ -127,7 +125,7 @@ def _run_steps(run: Task, children: list[Task],
     booked = [movement for movement in run.prefetched_withdrawals
               if getattr(movement, "reversal", None) is None]
     has_withdrawal = bool(booked)
-    tasks_done = all(child.finished for child in children)
+    tasks_done = bool(children) and all(child.finished for child in children)
     has_batch = bool(batches)
     next_step: str | None = None
     if not run.finished:
@@ -135,7 +133,7 @@ def _run_steps(run: Task, children: list[Task],
             next_step = "journal"
         elif not has_batch:
             next_step = "batch"
-        elif not tasks_done:
+        elif children and not tasks_done:
             next_step = "tasks"
     steps = [
         RunStep(
@@ -148,7 +146,7 @@ def _run_steps(run: Task, children: list[Task],
             if has_withdrawal else ""),
         RunStep(
             "tasks", 3, _("Tasks"), tasks_done, next_step == "tasks",
-            _run_task_summary(children)),
+            _run_task_summary(children) if children else _("No tasks")),
         RunStep(
             "batch", 4, _("Record batch"), has_batch, next_step == "batch",
             ", ".join(made.batch.number for made in batches)
@@ -184,8 +182,7 @@ def made_by(run: Task) -> list[MadeBatch]:
                       if vessel.flask and vessel.amount > 0), None)
         found.append(MadeBatch(
             batch=batch,
-            flask=None if flask is None else (
-                shown(flask.amount, flask.unit), flask.unit_label),
+            flask=flask,
             stored=stock_of([vessel for vessel in vessels
                              if not vessel.flask])))
     return found
@@ -208,51 +205,19 @@ def shown_stage(stage: Stage) -> ShownStage:
         signature=entry.signature if entry.withdrawn else "", **records)
 
 
-OfferedVessels = list[tuple[Substance, list[tuple[Vessel, str]]]]
-
-
-def _by_substance(vessels: list[Vessel]) -> OfferedVessels:
-    """Return VESSELS, in their order, grouped under their substance,
-    each with its label as the filling form offers it."""
-    groups: dict[int, tuple[Substance, list[tuple[Vessel, str]]]] = {}
-    for vessel in vessels:
-        substance = vessel.batch.substance
-        groups.setdefault(substance.pk, (substance, []))[1].append(
-            (vessel, vessel_label(vessel)))
-    return list(groups.values())
-
-
-def _offered_by_stage(stages: list[Stage]) -> dict[int, OfferedVessels]:
-    """Return the open vessels offered for withdrawal for each stage in
-    STAGES, grouped by substance, loading open vessels and entry
-    substrates once."""
-    if not stages:
-        return {}
-    entry_ids = {stage.entry_id for stage in stages
-                 if stage.entry_id is not None}
-    substrates: dict[int, set[int]] = {}
-    if entry_ids:
-        for entry_id, substance_id in EntrySubstance.objects.filter(
-                entry_id__in=entry_ids, role="substrate").values_list(
-                    "entry_id", "substance_id"):
-            substrates.setdefault(entry_id, set()).add(substance_id)
-    if any(stage.entry_id is None for stage in stages):
-        all_open = list(Vessel.objects.open().with_substance())
-    else:
-        needed_ids = set().union(*substrates.values()) if substrates else set()
-        all_open = (list(Vessel.objects.open().filter(
-            batch__substance_id__in=needed_ids).with_substance())
-            if needed_ids else [])
-    offered: dict[int, OfferedVessels] = {}
-    for stage in stages:
-        if stage.entry_id is None:
-            offered[stage.pk] = _by_substance(all_open)
-        else:
-            needed = substrates.get(stage.entry_id, set())
-            offered[stage.pk] = _by_substance(
-                [vessel for vessel in all_open
-                 if vessel.batch.substance_id in needed])
-    return offered
+def _fill_url(task: Task, filled: int | None,
+              flasks: dict[tuple[int, int], MadeBatch]) -> str:
+    """Return the filling form URL and available presets for TASK."""
+    params = {}
+    if task.count is not None:
+        remaining = task.count - (filled or 0)
+        if remaining > 0:
+            params["count"] = remaining
+    made = flasks.get((task.stage_id, task.item.article_id))
+    if made is not None:
+        params["vessel"] = made.flask.pk
+    url = reverse("item_fill", args=[task.item_id])
+    return f"{url}?{urlencode(params)}" if params else url
 
 
 def _filled_by_task(tasks: list[Task]) -> dict[int, int]:
@@ -283,10 +248,15 @@ def _filled_by_task(tasks: list[Task]) -> dict[int, int]:
 
 
 def outline_context(
-        request: HttpRequest, order: Order,
-        composer: StageComposerForm | None = None, *,
-        include_history: bool = True) -> dict[str, Any]:
+        request: HttpRequest, order: Order, *,
+        choose_stage: int | None = None,
+        journal_run: Task | None = None,
+        journal_error: tuple[int, str, str] | None = None,
+        stage_name_form: tuple[int, StageNameForm] | None = None
+        ) -> dict[str, Any]:
     """Return the outline's stages, tasks, actions and summary."""
+    from tasks.views.actions import ACTIONS, closing_actions
+
     shown_priority, articles = order_plan_info(order)
     stage_query = Stage.objects.select_related(
         "entry__procedure").prefetch_related(
@@ -300,7 +270,8 @@ def outline_context(
             "batches",
             queryset=Batch.objects.select_related(
                 "substance", "journal_entry__notebook").prefetch_related(
-                Prefetch("vessels", queryset=Vessel.objects.order_by("id"))
+                Prefetch("vessels", queryset=Vessel.objects.select_related(
+                    "batch").order_by("id"))
             ).order_by("id"),
             to_attr="prefetched_batches",
         ),
@@ -321,11 +292,12 @@ def outline_context(
     can_edit = request.user.is_authenticated and editable(order)
     composing = request.user.is_authenticated and can_compose(order)
     arrangement = composition_actions(order, stages) if composing else {}
-    offered = _offered_by_stage(stages) if recording else {}
     current = current_stage(stages) if order.state in OPEN_STATES else None
     by_stage = defaultdict(list)
     by_parent = defaultdict(list)
     roots = []
+    batches_by_run = {}
+    newest_flasks = {}
     run_numbers: dict[int, int] = defaultdict(int)
     for task in tasks:
         if task.stage_id:
@@ -333,6 +305,16 @@ def outline_context(
             if task.kind == TaskKind.RUN:
                 run_numbers[task.stage_id] += 1
                 task.run_number = run_numbers[task.stage_id]
+                batches = batches_by_run[task.pk] = made_by(task)
+                for made in batches:
+                    if made.flask is None:
+                        continue
+                    key = (task.stage_id, made.batch.substance_id)
+                    prior = newest_flasks.get(key)
+                    if prior is None or (
+                        made.batch.date or date.min, made.batch.pk
+                    ) > (prior.batch.date or date.min, prior.batch.pk):
+                        newest_flasks[key] = made
         elif task.parent_id:
             by_parent[task.parent_id].append(task)
         else:
@@ -351,7 +333,8 @@ def outline_context(
         records: dict[str, Any] = {}
         next_child_id: int | None = None
         if is_run:
-            batches = made_by(task)
+            batches = batches_by_run[task.pk]
+            journal_refused = journal_error and journal_error[0] == task.pk
             steps, next_step = (
                 _run_steps(task, children, batches)
                 if order.state in OPEN_STATES else ([], None))
@@ -360,18 +343,19 @@ def outline_context(
                     (child for child in children if not child.finished), None)
                 next_child_id = first_open.pk if first_open else None
             inline_actions = [(name, label) for name, label in buttons
-                              if name in ("done", "fail")]
+                              if name == "done"]
             menu_actions = [(name, label) for name, label in buttons
-                            if name not in ("done", "fail")]
+                            if name != "done"]
             records = {
                 "tab_label": _("Run %(number)s") % {
                     "number": task.run_number},
                 "batches": batches,
                 "withdrawals": task.prefetched_withdrawals,
-                "offered": offered.get(task.stage_id, []),
+                "journal_input": (journal_error[1] if journal_refused
+                                  else str(task.journal_entry or "")),
+                "journal_error": journal_error[2] if journal_refused else "",
                 "steps": steps,
                 "next_step": next_step,
-                "done_primary": not task.finished and next_step is None,
             }
         else:
             inline_actions = [(name, label) for name, label in buttons
@@ -379,6 +363,7 @@ def outline_context(
             menu_actions = [(name, label) for name, label in buttons
                             if name != "done"]
             records = {"done_primary": done_primary}
+        filled = filled_by_task.get(task.pk)
         return {
             **records,
             "work": task, "anchor": f"task-{task.pk}",
@@ -386,7 +371,11 @@ def outline_context(
             "checks": checks,
             "child_counts": _work_counts(children),
             "check_counts": _check_counts(checks),
-            "filled": filled_by_task.get(task.pk),
+            "filled": filled,
+            "fill_url": (_fill_url(task, filled, newest_flasks)
+                         if can_edit and not task.finished
+                         and task.kind == TaskKind.FILLING and task.item_id
+                         else ""),
             "actions": buttons,
             "inline_actions": inline_actions,
             "menu_actions": menu_actions,
@@ -402,6 +391,7 @@ def outline_context(
     for check in stage_items:
         by_checklist[check.stage_id].append(check)
     stage_work = []
+    journal_stage = None
     allowed = stage_actions(order, stages) if can_edit else {}
     next_work = None
     next_anchor = f"stage-{current.pk}" if current is not None else ""
@@ -415,9 +405,18 @@ def outline_context(
         open_run = next((run for run in runs if not run["work"].finished),
                         None)
         active_run = open_run or (runs[-1] if runs else None)
+        if journal_run is not None and journal_run.stage_id == stage.pk:
+            submitted_run = next((run for run in runs
+                                  if run["work"].pk == journal_run.pk), None)
+            if submitted_run is not None:
+                active_run = submitted_run
+                journal_stage = stage
         if stage == current and open_run is not None:
             next_anchor = open_run["anchor"]
         stage_buttons = _work_buttons(allowed.get(stage.pk, []), stage=True)
+        closing = (_stage_closing(run_tasks)
+                   if order.state == State.RUNNING and stage == current
+                   else [])
         stage_work.append({
             "stage": shown_stage(stage),
             "record": stage, "current": stage == current,
@@ -433,10 +432,17 @@ def outline_context(
                              if name != "done"],
             "runs": runs,
             "active_run_id": active_run["work"].pk if active_run else None,
+            "run_count": ngettext("%(count)s run", "%(count)s runs",
+                                  len(runs)) % {"count": len(runs)},
+            "name_form": (
+                stage_name_form[1]
+                if stage_name_form and stage_name_form[0] == stage.pk
+                else StageNameForm(initial={"name": stage.name},
+                                   auto_id=f"stage-{stage.pk}-%s")
+            ) if can_edit and not stage.entry_id else None,
             "other_tasks": [shown_task(child) for child in other_tasks],
-            "closing": (_stage_closing(run_tasks)
-                        if order.state == State.RUNNING and stage == current
-                        else []),
+            "closing": closing,
+            "closing_met": sum(condition.met for condition in closing),
             "task_counts": _work_counts([
                 *children, *(task for child in children
                              for task in by_parent[child.pk])]),
@@ -469,6 +475,16 @@ def outline_context(
                 for work in (task, *by_parent[task.pk]):
                     if work.pk in open_ids:
                         stage_follow_up.append((stage.label, shown_task(work)))
+    order_work = [task for root in roots
+                  for task in (root, *by_parent[root.pk])]
+    follow_up_open = editable(order) and (
+        bool(stage_follow_up)
+        or any(task.pk in open_ids for task in order_work))
+    preferred_stage = journal_stage or current
+    if preferred_stage is None and stages and not follow_up_open:
+        preferred_stage = stages[-1]
+    selected_stage = choose_stage or (
+        preferred_stage.pk if preferred_stage is not None else None)
     checks = [*stage_items, *(check for row in tasks
                               for check in row.checklist.all())]
     stage_counts = _work_counts(stages)
@@ -481,19 +497,24 @@ def outline_context(
         "work_editable": can_edit,
         "actions": actions,
         "stages": stage_work,
-        "composer": (composer if composer is not None
-                     else StageComposerForm(order) if composing else None),
+        "composing": composing,
+        "closing_actions": (closing_actions(order)
+                            if request.user.is_authenticated else []),
+        "selected_stage": selected_stage,
+        "choose_stage": choose_stage,
         "stage_counts": stage_counts,
         "task_counts": _work_counts(tasks),
         "check_counts": _check_counts(checks),
         "top_tasks": [shown_task(row) for row in roots],
-        "follow_up_counts": _work_counts(roots),
+        "show_follow_up": editable(order) or bool(order_work),
+        "follow_up_counts": (sum(task.finished for task in order_work),
+                             len(order_work) + len(stage_follow_up)),
         "stage_follow_up": stage_follow_up,
         "next_work": next_work,
         "shown": shown_priority,
         "articles": articles,
         "product_batches": list(order.product_batches().order_by("id")),
-        "history": history_entries(order) if include_history else [],
+        "history": history_entries(order),
     }
 
 
@@ -520,3 +541,16 @@ def order_page(request: HttpRequest, number: str) -> HttpResponse:
         "assignee", "created_by", "substance__article", "sequence"),
         number=number)
     return render(request, "tasks/page.html", outline_context(request, order))
+
+
+def outline_response(request: HttpRequest, order: Order, *,
+                     dialog_saved: bool = False, **options: Any
+                     ) -> HttpResponse:
+    """Render the refreshed outline or a full page for a non-htmx post."""
+    target_id = (request.htmx.target or "").partition("#")[2]
+    return render(request, "tasks/page.html#outline" if request.htmx
+                  else "tasks/page.html", {
+        **outline_context(request, order, **options),
+        "outline_messages": bool(request.htmx),
+        "dialog_saved": dialog_saved and target_id == "lab-dialog-body",
+    })

@@ -805,6 +805,7 @@ def fill_context(item: Item, preview_lines: list[PreviewLine]
 def item_fill(request: HttpRequest, pk: int) -> HttpResponse:
     """Book a filling of the item PK from a vessel of its substance;
     ``vessel`` in the query chooses that vessel when the form offers it.
+    A positive integer ``count`` presets the count on a GET.
 
     The button ``propose`` books nothing: it shows the form again with
     the amount set to the proposal for the count and vessel entered, or
@@ -815,6 +816,9 @@ def item_fill(request: HttpRequest, pk: int) -> HttpResponse:
     item = get_object_or_404(Item.objects.with_substance(), pk=pk)
     form = FillForm(request.POST if request.method == "POST" else None,
                     item=item)
+    count = parse_positive_int(request.GET.get("count"))
+    if not form.is_bound and count is not None:
+        form.initial["count"] = count
     wanted = parse_positive_int(request.GET.get("vessel", ""))
     if not form.is_bound and wanted is not None and form.fields[
             "vessel"].queryset.filter(pk=wanted).exists():

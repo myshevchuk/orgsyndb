@@ -13,6 +13,7 @@
     </div>
     {% if work_editable %}
     <div class="order-work-actions">
+      {% if row.fill_url %}<a class="lab-button lab-button--sm lab-button--primary" href="{{ row.fill_url }}" data-dialog>{% translate "Fill" %}</a>{% endif %}
       {% include "tasks/work_actions.html" with route="task_action" pk=work.pk actions=row.inline_actions primary=row.done_primary %}
       {% with menu_id=anchor_prefix|default:''|add:row.anchor|add:'-actions' %}
       <button type="button" id="{{ menu_id }}-button" class="lab-button lab-button--sm" popovertarget="{{ menu_id }}" aria-haspopup="menu" aria-expanded="false" aria-label="{% translate 'Actions' %}">⋯</button>

@@ -9,9 +9,11 @@ from urllib.parse import urlencode
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Prefetch
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
@@ -20,12 +22,14 @@ from django.views.decorators.vary import vary_on_cookie, vary_on_headers
 
 from inventory import bookings
 from inventory.bookings import Refused
+from inventory.bookings.common import _flask_order, _lock_orders
 from inventory.previews import (PreviewLine, transfer_preview,
                                 vessel_correction_preview, withdrawal_preview)
 from inventory.forms import (DisposalForm, NewVesselForm, TransferForm,
                              VesselCorrectionForm, VesselCreateForm,
                              VesselEditForm, WithdrawalForm, preview_clean,
                              vessel_label)
+from inventory.forms.vessels import RunField, RunWithdrawalForm
 from inventory.history import history_entries
 from inventory.models import (FACTOR, Batch, Item, Vessel, VesselKind,
                               VesselMovement, plain)
@@ -38,9 +42,10 @@ from orgsyndb_web.dialogs import (dialog_auto_id, form_page, form_view,
 from orgsyndb_web.lists import (SortOrder, SortColumn, clean_choice,
                                 reset_url,
                                 htmx_detail_or_redirect, htmx_list_push_url,
-                                list_view, pick_selected, sort_value,
+                                list_view, parse_positive_int, pick_selected,
+                                sort_value,
                                 split_major, split_share)
-from tasks.models import Task
+from tasks.models import OPEN_STATES, Task, TaskKind
 
 
 def _vessel_source_text(batch: Batch) -> str:
@@ -290,19 +295,20 @@ def _taking_preview_lines(vessel: Vessel, form: DisposalForm,
     return withdrawal_preview(vessel, amount=amount)
 
 
-def _withdrawal_preview_lines(vessel: Vessel, form: WithdrawalForm
+def _withdrawal_preview_lines(vessel: Vessel, cleaned: dict[str, Any],
+                              *, run: Task | None = None
                               ) -> list[PreviewLine]:
-    """Return the preview for withdrawing from VESSEL: its amounts under
-    its substance's name and, once the form names a valid run, the run
-    as the run choice offers it with the journal entry it names."""
-    cleaned, errors = preview_clean(form)
-    amount = cleaned.get("amount") if "amount" not in errors else None
+    """Return the preview for withdrawing from VESSEL the amount in
+    CLEANED: its amounts under its substance's name and, for RUN or
+    else the run in CLEANED, when either is given, the run as the run
+    choice offers it with the journal entry it names."""
+    amount = cleaned.get("amount")
     named = f"{vessel.batch.substance.shown_name} · {vessel}"
     lines = [replace(line, label=named)
              for line in withdrawal_preview(vessel, amount=amount)]
-    run = cleaned.get("run") if "run" not in errors else None
+    run = run or cleaned.get("run")
     if run is not None:
-        shown = form.fields["run"].label_from_instance(run)
+        shown = RunField.label_from_instance(run)
         if run.journal_entry is not None:
             shown = f"{shown} · {run.journal_entry}"
         lines.append(PreviewLine(label=_("Run"), before=shown))
@@ -346,9 +352,13 @@ def vessel_withdraw(request: HttpRequest, pk: int) -> HttpResponse:
     substance = vessel.batch.substance
     form = WithdrawalForm(request.POST if request.method == "POST" else None,
                           initial={"run": request.GET.get("run", "")})
+
+    def preview_lines() -> list[PreviewLine]:
+        return _withdrawal_preview_lines(vessel, preview_clean(form)[0])
+
     if request.method == "POST" and "preview" in request.POST:
         return render(request, PREVIEW_TEMPLATE, {
-            "preview_lines": _withdrawal_preview_lines(vessel, form),
+            "preview_lines": preview_lines(),
             "oob": True,
         })
 
@@ -366,7 +376,73 @@ def vessel_withdraw(request: HttpRequest, pk: int) -> HttpResponse:
              substance.pk, substance.shown_name, vessel_label(vessel)),
          "cancel": vessel_url(vessel), "unit": vessel.unit_label,
          "preview_template": PREVIEW_TEMPLATE,
-         "preview_lines": partial(_withdrawal_preview_lines, vessel, form)})
+         "preview_lines": preview_lines})
+
+
+@form_view
+def run_withdraw(request: HttpRequest) -> HttpResponse:
+    """Show, preview or book a withdrawal into the run named by the query."""
+    ident = parse_positive_int(request.GET.get("run"))
+    if ident is None:
+        raise Http404
+    run = get_object_or_404(
+        Task.objects.with_run_numbers().select_related(
+            "order__substance", "stage__entry__procedure",
+            "journal_entry__notebook"), pk=ident, kind=TaskKind.RUN)
+    target = reverse("order", args=[run.order.number])
+    form = RunWithdrawalForm(
+        request.POST if request.method == "POST" else None,
+        run=run, auto_id=dialog_auto_id(request))
+    template = "inventory/run_withdrawal.html"
+    context = {
+        "title": _("Book withdrawal"), "cancel": target,
+        "context_line": RunField.label_from_instance(run),
+    }
+    if run.order.state not in OPEN_STATES:
+        context["refusal"] = _("Only a planned or running order can "
+                               "receive withdrawals.")
+        return render_form(request, form, context, template)
+
+    if form.is_bound:
+        form.full_clean()
+    cleaned = getattr(form, "cleaned_data", {})
+    selected = cleaned.get("vessel")
+    lines = (_withdrawal_preview_lines(selected, cleaned, run=run)
+             if selected else [])
+    if "preview" in request.POST:
+        return render(request, PREVIEW_TEMPLATE, {
+            "preview_lines": lines, "oob": True,
+        })
+
+    def book(data: dict[str, Any]) -> HttpResponse:
+        vessel = data["vessel"]
+        with transaction.atomic():
+            source = _flask_order(vessel)
+            _lock_orders([run.order_id] if source is None
+                         else [run.order_id, source])
+            stored = Task.objects.filter(pk=run.pk, kind=TaskKind.RUN
+                                         ).select_related("stage").first()
+            if stored is not None and not RunWithdrawalForm.offered_vessels(
+                    stored).filter(pk=vessel.pk).exists():
+                raise Refused({
+                    "vessel": form.fields["vessel"].error_messages[
+                        "invalid_choice"]})
+            bookings.withdraw(request.user, vessel, run=run,
+                              amount=data["amount"], date=data["date"])
+        return saved(request, _("Withdrawal from %(vessel)s booked.")
+                     % {"vessel": vessel}, target, vessel)
+
+    def vessels() -> list[Vessel]:
+        return sorted(form.fields["vessel"].queryset, key=lambda vessel: (
+            vessel.batch.substance.shown_name.casefold(),
+            str(vessel.batch).casefold(), vessel.pk))
+
+    context.update({
+        "vessels": vessels,
+        "selected_vessel": selected,
+        "preview_lines": lines,
+    })
+    return form_page(request, form, book, context, template)
 
 
 @form_view

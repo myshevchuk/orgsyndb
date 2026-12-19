@@ -762,3 +762,57 @@ msgstr "Auftrag %(slack)s"
 #, python-format
 msgid "Start by %(day)s"
 msgstr "Start bis %(day)s"
+
+msgid "New run"
+msgstr "Neuer Ansatz"
+
+msgid "Task for the stage"
+msgstr "Aufgabe zur Stufe"
+
+msgid "Task for the run"
+msgstr "Aufgabe zum Ansatz"
+
+msgid "Stage tasks"
+msgstr "Stufenaufgaben"
+
+msgid "Stages and follow-up"
+msgstr "Stufen und Nacharbeit"
+
+msgid "Rename stage"
+msgstr "Stufe umbenennen"
+
+msgid "This stage cannot be renamed."
+msgstr "Diese Stufe kann nicht umbenannt werden."
+
+msgid "Remove stage"
+msgstr "Stufe entfernen"
+
+msgid "Close after a lab notebook entry"
+msgstr "Abschließen nach Laborjournal-Eintrag"
+
+#, python-format
+msgid "Lab notebook %(code)s does not exist."
+msgstr "Laborjournal %(code)s existiert nicht."
+
+msgid "Flask actions"
+msgstr "Kolbenaktionen"
+
+msgid "Order actions"
+msgstr "Auftragsaktionen"
+
+#, python-format
+msgid "End order %(number)s"
+msgstr "Auftrag %(number)s abschließen"
+
+msgid "The end may not precede a completed stage."
+msgstr "Das Ende darf nicht vor einer erledigten Stufe liegen."
+
+#, python-format
+msgid "%(count)s run"
+msgid_plural "%(count)s runs"
+msgstr[0] "%(count)s Ansatz"
+msgstr[1] "%(count)s Ansätze"
+
+#, python-format
+msgid "Stage %(position)s done"
+msgstr "Stufe %(position)s erledigt"

@@ -7,12 +7,6 @@
 {% form_controllers form as controllers %}<form class="lab-form" method="post"{% if controllers or form.start_step %} data-controller="{% if form.start_step %}conditional-fields{% if controllers %} {% endif %}{% endif %}{{ controllers }}"{% endif %}{% if dialog %} action="{{ request.get_full_path }}" hx-post="{{ request.get_full_path }}" hx-target="#{{ dialog_id }}-body" hx-swap="innerHTML" hx-disable="#{{ dialog_id }} button"{% endif %}>{% csrf_token %}
 {% include "orgsyndb_web/form_parts.html#summary" %}{{ form.non_field_errors }}
 {% include "orgsyndb_web/form_parts.html#layout" %}
-{% if closing_actions %}<section class="order-edit-closure" aria-labelledby="order-edit-closure-heading">
-<h3 id="order-edit-closure-heading">{% translate "Close order" %}</h3>
-<div class="order-edit-closure__actions">
-{% for href, label in closing_actions %}<a class="lab-button lab-button--danger" href="{{ href }}" data-dialog>{{ label }}</a>
-{% endfor %}</div>
-</section>{% endif %}
 {% translate "Save" as submit %}{% include "orgsyndb_web/form_parts.html#foot" %}
 </form>
 </div>{% endpartialdef %}

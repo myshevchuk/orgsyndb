@@ -1,4 +1,5 @@
 {% load i18n lab %}{% translate "History" as history_title %}<c-widget id="history" :title="history_title" count="{{ history|length }}" collapsible flush>
+{% if history_created %}<c-slot name="note_slot">{% translate "Created" %} <span class="nowrap">{% person history_created.created_by %} {{ history_created.created_at }}</span></c-slot>{% endif %}
 <div class="table-scroll">
 <table class="aux-table">
 <thead>

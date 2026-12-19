@@ -848,7 +848,7 @@ class AdminClosingTests(AdminBase):
         self.assertEqual([s.status for s in stages],
                          ["skipped", "failed", "done"])
         self.assertEqual([s.done_on for s in stages],
-                         [None, None, date(2026, 11, 4)])
+                         [None, None, date(2025, 3, 4)])
 
     def test_the_admin_refuses_another_substance_with_filling_item(
             self) -> None:

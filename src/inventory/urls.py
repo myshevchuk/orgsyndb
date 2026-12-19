@@ -4,6 +4,7 @@ from django.urls import path
 from django.views.generic import RedirectView
 
 from inventory import views
+from inventory.views.vessels import run_withdraw
 
 urlpatterns = [
     path("", RedirectView.as_view(url=views.LIST)),
@@ -64,6 +65,7 @@ urlpatterns = [
          name="vessel_new"),
     path("vessels/", views.vessel_list, name="vessel_list"),
     path("vessels/new/", views.vessel_create, name="vessel_create"),
+    path("vessels/withdraw/", run_withdraw, name="run_withdraw"),
     path("vessels/<int:pk>/", views.vessel_page, name="vessel"),
     path("vessels/<int:pk>/detail/", views.vessel_detail,
          name="vessel_detail"),

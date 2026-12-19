@@ -57,9 +57,13 @@ class ActionCase(OrderCase):
             if action.startswith(prefix) and action != order_url(
                     order, "edit"):
                 rel = action[len(prefix):].strip("/")
-                if rel in ACTIONS:
+                if rel == "start":
                     self.assertEqual(form.get("method", "").lower(), "post")
                     found[rel] = form
+        end = root.find("a", href=order_url(order, "end"))
+        if end is not None:
+            self.assertIn("data-dialog", end.attrs)
+            found["end"] = end
         return found
 
 
@@ -75,6 +79,24 @@ class StartTests(ActionCase):
         self.assertEqual(order.state, "running")
         self.assertEqual(len(sent_messages(done)), 1)
         self.assertNotEqual(sent_messages(done)[0].level, messages.ERROR)
+
+    def test_start_from_htmx_refreshes_the_page_content(self) -> None:
+        order = make_order(self.kl, stages=1)
+        with frozen(berlin(2026, 11, 4)):
+            response = self.client.post(
+                order_url(order, "start"), HTTP_HX_REQUEST="true")
+        self.assertEqual(response.status_code, 200)
+        root = page(response)
+        self.assertIsNone(root.find("html"))
+        outline = root.find(id="task-outline")
+        self.assertIsNotNone(outline)
+        self.assertIn("In Arbeit", outline.text())
+        self.assertIn("Fortschritt", outline.text())
+        self.assertIn("Stufe 1", outline.text())
+        self.assertIsNone(
+            outline.find("form", action=order_url(order, "start")))
+        order.refresh_from_db()
+        self.assertEqual(order.started, TODAY)
 
     def test_the_message_shows_on_the_page(self) -> None:
         order = make_order(self.kl, stages=1)
@@ -824,24 +846,32 @@ class ButtonTests(ActionCase):
                     make_product_batch(order)
                 self.assertEqual(set(self.offered(order)), expected)
 
-    def test_page_header_offers_no_fail_or_cancel(self) -> None:
-        """Requirement: Order actions (`Fehlgeschlagen` leaves the page
-        header; `cancel` and `fail` are offered only in the edit
-        dialog)."""
-        planned = make_order(self.kl, stages=1)
-        running = make_order(self.kl, started=past(1), stages=1)
-        for order in (planned, running):
-            with self.subTest(state=order.state):
+    def test_order_offers_applicable_confirmation_links(self) -> None:
+        for fields, has_product, expected in (
+                ({}, False, {"cancel"}),
+                ({"started": past(1)}, False, {"cancel", "fail"}),
+                ({"started": past(1)}, True, {"cancel"}),
+                ({"cancelled": True}, False, set()),
+                ({"started": past(1), "ended": past(2)}, False, set()),
+                ({"started": past(1), "ended": past(2), "failed": True},
+                 False, set())):
+            with self.subTest(fields=fields, has_product=has_product):
+                order = make_order(self.kl, stages=1, **fields)
+                if has_product:
+                    make_product_batch(order)
                 root = page(self.client.get(order_url(order)))
-                header = root.find(cls="lab-actions")
-                self.assertIsNotNone(header)
-                for action in ("fail", "cancel"):
-                    self.assertIsNone(
-                        header.find("form", action=order_url(order, action)))
-                    self.assertIsNone(header.find(
-                        "a", href=order_url(order, f"{action}/confirm")))
-                self.assertNotIn("Fehlgeschlagen", header.text())
-                self.assertNotIn("Verwerfen", header.text())
+                self.assertIsNotNone(root.find(
+                    "a", href=order_url(order, "edit")))
+                for action, label in (("cancel", "Verwerfen"),
+                                      ("fail", "Fehlgeschlagen")):
+                    self.assertIsNone(root.find(
+                        "form", action=order_url(order, action)))
+                    link = root.find(
+                        "a", href=order_url(order, f"{action}/confirm"))
+                    self.assertEqual(link is not None, action in expected)
+                    if link is not None:
+                        self.assertEqual(link.text(), label)
+                        self.assertIn("data-dialog", link.attrs)
 
     def stocked(self):
         """A running order with a product batch, whose current stage may
@@ -856,8 +886,8 @@ class ButtonTests(ActionCase):
         for shown in (self.offered(planned), self.offered(self.stocked())):
             for action, form in shown.items():
                 with self.subTest(action=action):
-                    self.assertEqual(form.find("button").text(),
-                                     LABELS_DE[action])
+                    button = form.find("button") if action == "start" else form
+                    self.assertEqual(button.text(), LABELS_DE[action])
 
     def test_buttons_are_labelled_in_english(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
@@ -866,8 +896,8 @@ class ButtonTests(ActionCase):
         self.assertEqual(set(shown), set(ACTIONS))
         for action, form in shown.items():
             with self.subTest(action=action):
-                self.assertEqual(form.find("button").text(),
-                                 LABELS_EN[action])
+                button = form.find("button") if action == "start" else form
+                self.assertEqual(button.text(), LABELS_EN[action])
 
     def test_nothing_is_offered_without_a_sign_in(self) -> None:
         orders = [make_order(self.kl, stages=1),

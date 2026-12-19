@@ -37,7 +37,14 @@ class EntryChoice(forms.ModelChoiceField):
         return f"{label} · {substrates or '–'} → {products or '–'}"
 
 
-class StageComposerForm(PostedData, forms.Form):
+class StageNameForm(forms.Form):
+    """Validate the optional name of a free stage."""
+
+    name = Stage._meta.get_field("name").formfield(
+        label=pgettext_lazy("stage composer", "Name"))
+
+
+class StageComposerForm(PostedData, StageNameForm):
     """Validate a procedure entry or the optional name of a free stage."""
 
     mode = forms.ChoiceField(
@@ -55,9 +62,6 @@ class StageComposerForm(PostedData, forms.Form):
             "invalid_choice": _("Choose an active entry of the procedure."),
             "required": _("Choose an active entry of the procedure."),
         })
-    name = Stage._meta.get_field("name").formfield(
-        label=pgettext_lazy("stage composer", "Name"))
-
     def __init__(self, order: Order, data: Any = None,
                  *, procedure: str | None = None,
                  mode: str = PROCEDURE) -> None:
@@ -77,6 +81,7 @@ class StageComposerForm(PostedData, forms.Form):
             "hx-get": reverse("stage_entries", args=[order.number]),
             "hx-target": "#stage-composer-entry-field",
             "hx-swap": "outerHTML",
+            "data-dialog-dependent": "",
         })
         if procedure:
             self.fields["entry"].queryset = ScopeEntry.objects.filter(

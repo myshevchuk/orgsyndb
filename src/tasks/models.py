@@ -299,6 +299,30 @@ class Order(models.Model):
         return self.pk is not None and self.tasks.filter(
             kind=TaskKind.FILLING, item__isnull=False).exists()
 
+    def earliest_end(self) -> date | None:
+        """Return the lower bound on the end date of this order."""
+        dates = [self.started] if self.started else []
+        if self.pk is not None:
+            latest = self.stages.aggregate(latest=Max("done_on"))["latest"]
+            if latest is not None:
+                dates.append(latest)
+        return max(dates, default=None)
+
+    def end_date_error(self, ended: date) -> ValidationError | None:
+        """Return the error for ENDED when it violates a date bound."""
+        if ended > timezone.localdate():
+            return ValidationError(_("The end may not lie in the future."))
+        if not self.started:
+            return ValidationError(_("An end needs a start."))
+        if ended < self.started:
+            return ValidationError(_("The end may not precede the start."),
+                                   code="end_before_start")
+        earliest = self.earliest_end()
+        if earliest is not None and ended < earliest:
+            return ValidationError(_(
+                "The end may not precede a completed stage."))
+        return None
+
     def clean(self) -> None:
         """Check the rules that tie the dates, the batches and the
         substance together.
@@ -318,14 +342,9 @@ class Order(models.Model):
         if self.started and self.started > today:
             errors["started"] = _("The start may not lie in the future.")
         if self.ended:
-            if self.ended > today:
-                errors["ended"] = _("The end may not lie in the future.")
-            elif not self.started:
-                errors["ended"] = _("An end needs a start.")
-            elif self.ended < self.started:
-                errors["ended"] = ValidationError(
-                    _("The end may not precede the start."),
-                    code="end_before_start")
+            error = self.end_date_error(self.ended)
+            if error is not None:
+                errors["ended"] = error
         if self.substance_id is not None:
             if self.failed and self.has_product_batch:
                 errors["failed"] = _(

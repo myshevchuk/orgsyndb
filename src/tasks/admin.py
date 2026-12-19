@@ -9,7 +9,6 @@ from django.db import transaction
 from django.db.models import Count, Q, QuerySet
 from django.forms import ModelForm
 from django.http import HttpRequest, HttpResponse
-from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from simple_history.admin import SimpleHistoryAdmin
 
@@ -154,7 +153,7 @@ class OrderAdmin(NoRevertHistoryAdmin, SimpleHistoryAdmin):
             obj.created_by = request.user
         super().save_model(request, obj, form, change)
         if obj.state == State.ENDED:
-            finish_stages(obj, timezone.localdate(), request.user)
+            finish_stages(obj, obj.ended, request.user)
         if form.closing_rests:
             book_flask_closure(request.user, obj, obj.state,
                                form.closing_rests)

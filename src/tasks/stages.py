@@ -251,8 +251,8 @@ def current_stage(stages: list[Stage]) -> Stage | None:
     return next((stage for stage in stages if not stage.finished), None)
 
 
-def finish_stages(order: Order, today: date, user: Any) -> None:
-    """Mark each unfinished stage of the locked ORDER done on TODAY."""
+def finish_stages(order: Order, ended: date, user: Any) -> None:
+    """Mark each unfinished stage of the locked ORDER done on ENDED."""
     for stage in order.stages.all():
         if not stage.finished:
-            stage.change_status(WorkStatus.DONE, today, user)
+            stage.change_status(WorkStatus.DONE, ended, user)

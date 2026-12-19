@@ -1,6 +1,29 @@
 {% load i18n lab %}
 {% with work=row.work %}
-<div id="{{ row.anchor }}" class="run-panel" role="tabpanel" aria-labelledby="tab-{{ row.anchor }}">
+<div id="{{ row.anchor }}" class="run-panel" role="tabpanel" aria-labelledby="tab-{{ row.anchor }}"{% if work.pk != active_run_id %} hidden{% endif %}>
+  <div class="run-toolbar">
+    <div class="run-toolbar__status">
+      {% include "tasks/work_status.html" with waiting_label=row.waiting_label %}
+      {% if work.assignee %}<span>{% person work.assignee %} {{ work.assignee.display_name }}</span>{% endif %}
+    </div>
+    {% if work_editable %}
+    <div class="order-work-actions">
+      {% if recording and not work.journal_entry_id %}
+      <span class="muted run-close-hint">{% translate "Close after a lab notebook entry" %}</span>
+      {% else %}
+      {% include "tasks/work_actions.html" with route="task_action" pk=work.pk actions=row.inline_actions primary=True %}
+      {% endif %}
+      {% with menu_id=row.anchor|add:'-actions' %}
+      <button type="button" id="{{ menu_id }}-button" class="lab-button lab-button--sm" popovertarget="{{ menu_id }}" aria-haspopup="menu" aria-expanded="false" aria-label="{% translate 'Actions' %}">⋯</button>
+      <div id="{{ menu_id }}" class="lab-popup pane-actions order-action-menu" role="menu" aria-labelledby="{{ menu_id }}-button" popover data-controller="popover-anchor">
+        {% include "tasks/work_actions.html" with route="task_action" pk=work.pk actions=row.menu_actions menu=True danger=True %}
+        <a role="menuitem" href="{% url 'task_edit' order.number work.pk %}" data-dialog>{% translate "Edit" %}</a>
+        <a role="menuitem" href="{% url 'task_delete' order.number work.pk %}" data-dialog>{% translate "Delete" %}</a>
+      </div>
+      {% endwith %}
+    </div>
+    {% endif %}
+  </div>
   {% if row.steps %}
   <div class="run-ribbon" aria-label="{% blocktranslate with run=row.tab_label %}Steps of {{ run }}{% endblocktranslate %}">
     {% for step in row.steps %}
@@ -18,7 +41,6 @@
     <div class="run-col">
       <div class="run-col__head">
         <span class="run-col__title">{% translate "Tasks & checklists" %}</span>
-        {% if work_editable %}<a class="lab-button lab-button--sm lab-button--new" href="{% url 'task_new' order.number %}?parent=task-{{ work.pk }}" data-dialog>{% translate "Task" %}</a>{% endif %}
       </div>
       {% include "tasks/checklist.html" with checks=row.checks %}
       {% if row.children %}
@@ -26,23 +48,10 @@
       {% elif not row.checks %}
       <p class="run-field__empty muted">{% translate "No tasks" %}</p>
       {% endif %}
+      {% if work_editable %}<div class="stage-tasks-section__actions">
+        <a class="lab-button lab-button--sm lab-button--new" href="{% url 'task_new' order.number %}?parent=task-{{ work.pk }}" data-dialog>{% translate "Task for the run" %}</a>
+      </div>{% endif %}
     </div>
   </div>
-  {% if work_editable %}
-  <div class="run-panel__foot">
-    <span class="muted">{% blocktranslate with run=row.tab_label %}Actions for {{ run }}{% endblocktranslate %}</span>
-    <div class="order-work-actions">
-      {% include "tasks/work_actions.html" with route="task_action" pk=work.pk actions=row.inline_actions primary=row.done_primary danger=True %}
-      {% with menu_id=row.anchor|add:'-actions' %}
-      <button type="button" id="{{ menu_id }}-button" class="lab-button lab-button--sm" popovertarget="{{ menu_id }}" aria-haspopup="menu" aria-expanded="false" aria-label="{% translate 'Actions' %}">⋯</button>
-      <div id="{{ menu_id }}" class="lab-popup pane-actions order-action-menu" role="menu" aria-labelledby="{{ menu_id }}-button" popover data-controller="popover-anchor">
-        {% include "tasks/work_actions.html" with route="task_action" pk=work.pk actions=row.menu_actions menu=True %}
-        <a role="menuitem" href="{% url 'task_edit' order.number work.pk %}" data-dialog>{% translate "Edit" %}</a>
-        <a role="menuitem" href="{% url 'task_delete' order.number work.pk %}" data-dialog>{% translate "Delete" %}</a>
-      </div>
-      {% endwith %}
-    </div>
-  </div>
-  {% endif %}
 </div>
 {% endwith %}

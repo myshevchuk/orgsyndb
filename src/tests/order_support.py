@@ -51,6 +51,8 @@ class OrderCase(TestCase):
     def change(self, order: Any, **fields: str) -> Any:
         """Post the edit form of ``order`` as it stands with ``fields``
         replacing values; return the response."""
+        if order.state == "ended":
+            fields.setdefault("ended", order.ended.isoformat())
         data = edit_data(order, **fields)
         if data.get("priority") is None:
             data["priority"] = ""
@@ -62,12 +64,12 @@ class OrderCase(TestCase):
 
 
 def history_text(root) -> str:
-    """The text of the page below the heading of the change history."""
-    text = root.text()
-    for heading in ("Änderungen", "History"):
-        if heading in text:
-            return text.split(heading, 1)[1]
-    raise AssertionError("the page shows no history")
+    """The text of the change history's table."""
+    widget = root.find(id="history")
+    table = widget.find("table") if widget is not None else None
+    if table is None:
+        raise AssertionError("the page shows no history")
+    return table.text()
 
 
 def make_product_batch(order: Any, amount: str = "5", unit: str = "g",
@@ -244,7 +246,7 @@ def composer_data(root: Any, order: Any, *, entry: Any = None,
 def add_free_stage(client: Any, order: Any, name: str = "", *,
                    htmx: bool = False) -> Any:
     """Post a free stage to ``order`` via the composer endpoint."""
-    root = page(client.get(order_url(order)))
+    root = page(client.get(stage_add_url(order), HTTP_HX_REQUEST="true"))
     data = composer_data(root, order, name=name)
     headers = {"HTTP_HX_REQUEST": "true"} if htmx else {}
     return client.post(stage_add_url(order), data, **headers)
@@ -253,7 +255,7 @@ def add_free_stage(client: Any, order: Any, name: str = "", *,
 def add_entry_stage(client: Any, order: Any, entry: Any, *,
                     htmx: bool = False) -> Any:
     """Post a procedure scope-entry stage to ``order`` via the composer."""
-    root = page(client.get(order_url(order)))
+    root = page(client.get(stage_add_url(order), HTTP_HX_REQUEST="true"))
     data = composer_data(root, order, entry=entry, client=client)
     headers = {"HTTP_HX_REQUEST": "true"} if htmx else {}
     return client.post(stage_add_url(order), data, **headers)
