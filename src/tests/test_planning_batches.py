@@ -12,7 +12,7 @@ from tasks.models import Task
 from django.test import override_settings
 
 from . import (add_run, field_value, make_batch, make_order, make_vessel,
-               order_url, past, run_of, stage_items, substance_for)
+               order_url, past, run_of, substance_for)
 from .inventory_support import NEW_BATCH, batch_data, batch_url
 from .planning_support import PlanningCase
 
@@ -120,9 +120,12 @@ class LinkTests(BatchCase):
         batch = make_batch(self.kl, "CH-0012", number="KL1",
                            run=run_of(order.stages.get(position=2)))
         make_vessel(self.kl, batch, unit="g", amount="2", flask=True)
-        items = stage_items(self.order_page(order))
-        self.assertNotIn(batch_url(batch), hrefs(items[0]))
-        self.assertIn(batch_url(batch), hrefs(items[1]))
+        root = self.order_page(order)
+        first, second = order.stages.order_by("position")
+        self.assertNotIn(batch_url(batch),
+                         hrefs(root.find(id=f"stage-{first.pk}")))
+        self.assertIn(batch_url(batch),
+                      hrefs(root.find(id=f"stage-{second.pk}")))
 
 
 class RecordLinkTests(BatchCase):
@@ -184,8 +187,8 @@ class BatchFromARunTests(BatchCase):
         order = self.running("CH-0012", stages=2)
         last = run_of(order.stages.get(position=2))
         root = self.order_page(order, signed_in=True)
-        items = stage_items(root)
-        links = [a for a in items[-1].find_all("a")
+        workspace = root.find(id=f"stage-{last.stage_id}")
+        links = [a for a in workspace.find_all("a")
                  if a.text() == RECORD_DE]
         self.assertEqual([a.get("href") for a in links],
                          [f"{NEW_BATCH}?run={last.pk}"])

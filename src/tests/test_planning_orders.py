@@ -10,7 +10,7 @@ from . import (field_value, make_order, numbers, order_form_data, order_url,
                page, substance_for, table)
 from .inventory_support import TODAY
 from .planning_support import (PLAN, PlanningCase, article_links, count_days,
-                               has_date, has_days, metadata, titles)
+                               has_date, has_days, titles)
 
 NEW = "/orders/new/"
 HELP_DE = "Automatisch folgt der Prognose; eine Wahl hat Vorrang."
@@ -227,14 +227,14 @@ class PagePriorityTests(OrdersCase):
 
     def test_computed_priority_on_the_page(self) -> None:
         order = make_order(self.kl, substance="NV-1")
-        cell = metadata(self.get(order_url(order)))["Priorität"]
+        cell = self.get(order_url(order)).find(cls="order-summary__priority")
         self.assertIn("hoch", cell.text())
         self.assertIn("berechnet", cell.text())
         self.assertIn("11 Tage", titles(cell))
 
     def test_entered_priority_on_the_page(self) -> None:
         order = make_order(self.kl, substance="Aspirin", priority="low")
-        cell = metadata(self.get(order_url(order)))["Priorität"]
+        cell = self.get(order_url(order)).find(cls="order-summary__priority")
         self.assertIn("niedrig", cell.text())
         self.assertIn("manuell", cell.text())
         self.assertNotIn("berechnet", cell.text())
@@ -242,14 +242,14 @@ class PagePriorityTests(OrdersCase):
     def test_an_ended_order_shows_its_entered_priority(self) -> None:
         order = make_order(self.kl, substance="NV-1", priority="low",
                            started=date(2026, 9, 1), ended=date(2026, 9, 20))
-        cell = metadata(self.get(order_url(order)))["Priorität"]
+        cell = self.get(order_url(order)).find(cls="order-summary__priority")
         self.assertIn("niedrig", cell.text())
         self.assertIn("manuell", cell.text())
 
     def test_the_english_page(self) -> None:
         self.enterContext(override_settings(ORGSYNDB_LANGUAGE="en"))
         order = make_order(self.kl, substance="NV-1")
-        cell = metadata(self.get(order_url(order)))["Priority"]
+        cell = self.get(order_url(order)).find(cls="order-summary__priority")
         self.assertIn("computed", cell.text())
         self.assertIn("11 days", titles(cell))
 

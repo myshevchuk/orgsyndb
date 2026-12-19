@@ -52,6 +52,8 @@ EXPECTED_CONTROLLERS = [
     "sections",
     "tabs",
     "order-outline",
+    "withdrawal-table",
+    "stage-rename",
 ]
 
 # Minimal DOM, selector, MutationObserver, DOMParser, and htmx harness

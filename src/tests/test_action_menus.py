@@ -75,23 +75,16 @@ class ActionMenuTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assert_menu(page(response), "item-actions", "Aktionen")
 
-    def test_running_order_stage_and_withdrawal_menus(self) -> None:
+    def test_running_order_stage_menu_and_withdrawal_dialog(self) -> None:
         order = make_order(self.user, "Aspirin", started=past(1), stages=1)
         stage = order.stages.get()
         run = run_of(stage)
-        substances = (order.substance, make_substance("Aceton"))
-        for substance in substances:
-            make_vessel(self.user, substance=substance)
         response = self.client.get(order_url(order))
         self.assertEqual(response.status_code, 200)
         root = page(response)
         self.assert_menu(root, f"stage-{stage.pk}-actions", "Aktionen")
-        menu = self.assert_menu(root, f"run-{run.pk}-withdraw",
-                                "Entnahme buchen")
-        groups = menu.find_all(role="group")
-        self.assertCountEqual([group.get("aria-label") for group in groups],
-                              [s.shown_name for s in substances])
-        for group in groups:
-            self.assertTrue(any(
-                f"/withdraw/?run={run.pk}" in (link.get("href") or "")
-                for link in group.find_all("a")), group.text())
+        link = root.find(
+            "a", href=f"/inventory/vessels/withdraw/?run={run.pk}")
+        self.assertIsNotNone(link)
+        self.assertIn("Entnahme buchen", link.text())
+        self.assertIsNotNone(link.get("data-dialog"))
